@@ -3,7 +3,9 @@
 > **2026-11-07 更新**：浏览器控制已改为自带的 `scripts/browser.py`（纯 Python + 自己实现的 WebSocket），
 > **三平台同一份代码**，不再需要单独的 PowerShell 版本。`browser_cdp.ps1` 只为旧环境兼容保留。
 > 所以下文的 shell 差异，现在只剩「命令名、路径、编码」三件事。
-> Windows 未实机验证的部分，在 `references/dependencies.md` 的实测矩阵里标了，别当成已验证。
+> Windows 已在 **Windows 11 + Python 3.13.16 + Chrome 156** 实机跑过一遍（直连三源、assemble/pick、
+> 台账全子命令、CDP 启停/求值/截图/cookie 导出、`DEAL_HUNTER_HOME` 覆盖都通），仍受限的是**代理与登录态**两项
+> （测试机没有代理、没有登录态）。逐项结论见 `references/dependencies.md` 的实测矩阵。
 
 ---
 

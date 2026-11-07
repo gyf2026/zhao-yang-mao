@@ -135,14 +135,20 @@ python3 scripts/browser.py stop  --session selftest
 
 ## 六、实测矩阵（诚实标注）
 
-| 能力 | macOS 26/27 (Apple Silicon) | Windows | Linux |
+- **Windows 实测环境**：Windows 11 · AMD64 · Python 3.13.16（命令是 `python`）· Chrome 156.0.8078.80 · Edge 156.0.4314.42 · PowerShell 5.1 与 pwsh 7 都跑过。
+- **macOS 实测环境**：macOS 27 · Apple Silicon · Python 3.13 · Chrome 156.0.8078.80。
+
+| 能力 | macOS 26/27 (Apple Silicon) | Windows 11 (Python 3.13.16 + Chrome 156) | Linux |
 |---|---|---|---|
-| 直连脚本（smzdm / V2EX / 爱Q / ledger / pick） | ✅ 实测 | ⚠️ 代码按平台分支写的，未实机验证 | ⚠️ 同上 |
-| `doctor.py` 七项自检 | ✅ 实测 | ⚠️ 未实机验证 | ⚠️ 未实机验证 |
-| `browser.py` 启动 / 探活 / eval / 截图 / cookie / 关闭 | ✅ 实测（Chrome 156 + QQ 浏览器） | ⚠️ 未实机验证（用 `DETACHED_PROCESS` 脱离父进程） | ⚠️ 未实机验证 |
-| 登录态保存 | ✅ 实测（profile 落盘可复用） | ⚠️ 未实机验证 | ⚠️ 未实机验证 |
-| `_paths.py` 数据目录解析（宿主识别 / 环境变量 / 兜底） | ✅ 实测三种分支 | ⚠️ 未实机验证 | ⚠️ 未实机验证 |
-| 宿主适配（WorkBuddy） | ✅ 实测 | ⚠️ 未实机验证 | — |
+| 直连脚本（smzdm / V2EX / 爱Q） | ✅ 实测 | ✅ 实测，三个源都通 | ⚠️ 代码同源，未实机验证 |
+| `assemble.py` → `pick.py` 流水 | ✅ 实测 | ✅ 实测（含带 BOM 的中间文件、单对象 JSON） | ⚠️ 未实机验证 |
+| `ledger.py` 全子命令（init / add / scan / check / query / history / key / raw-path / skip / jitter） | ✅ 实测 | ✅ 实测 | ⚠️ 未实机验证 |
+| `doctor.py` 七项自检（含 `--plan` / `--fix`） | ✅ 实测 | ✅ 实测（版本号改读安装目录后正确，自检不再弹浏览器） | ⚠️ 未实机验证 |
+| `browser.py` 启动 / 探活 / eval / 截图 / cookie 导出 / 关闭 | ✅ 实测（Chrome 156 + QQ 浏览器） | ✅ 实测（Chrome 156 / Edge 156，含端口被占时自动换端口） | ⚠️ 未实机验证 |
+| `_paths.py` 数据目录解析 + `DEAL_HUNTER_HOME` 覆盖 | ✅ 实测三种分支 | ✅ 实测（含环境变量覆盖） | ⚠️ 未实机验证 |
+| 代理（X / Slickdeals / DealMoon） | ✅ 实测 | ⚠️ 未测（本机无代理） | ⚠️ 未测 |
+| 登录态保存与复用（cookie 落盘） | ✅ 实测（profile 可复用） | ⚠️ 未测（本机无登录态） | ⚠️ 未测 |
+| 宿主适配（WorkBuddy） | ✅ 实测 | ✅ 实测 | — |
 | 宿主适配（Claude Code 及其它 skills 目录结构） | ⚠️ 结构兼容，未实测 | ⚠️ 未实测 | ⚠️ 未实测 |
 
-**没实机测过的平台，出了问题别急着怀疑代码逻辑**，先看这三处最常见的平台差异：进程脱离方式、路径分隔符与空格、控制台编码。遇到 Windows/Linux 的真问题，按实际现象改，改完把结论补进这张表。
+**没实机测过的平台（目前只剩 Linux，以及 Windows 上的代理/登录两行），出了问题别急着怀疑代码逻辑**，先看这三处最常见的平台差异：进程脱离方式、路径分隔符与空格、控制台编码。遇到真问题按实际现象改，改完把结论补进这张表。
