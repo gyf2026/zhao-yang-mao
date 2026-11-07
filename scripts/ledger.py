@@ -144,15 +144,20 @@ def similar(a, b):
 def load(path):
     if not os.path.exists(path):
         return []
-    out = []
-    with open(path, encoding="utf-8") as f:
+    out, bad = [], 0
+    # utf-8-sig：台账被 Windows 工具（记事本、PowerShell `>`、某些编辑器）保存过会带 BOM，
+    # 严格 utf-8 下第一行解析失败，用户会"明明推过却查不到"。
+    with open(path, encoding="utf-8-sig") as f:
         for line in f:
             line = line.strip()
             if line:
                 try:
                     out.append(json.loads(line))
                 except json.JSONDecodeError:
-                    pass
+                    bad += 1
+    if bad:
+        # 静默 pass 等于谎报"没有记录"，必须让人看见
+        print(f"# 台账有 {bad} 行无法解析，已跳过（文件：{path}）", file=sys.stderr)
     return out
 
 
