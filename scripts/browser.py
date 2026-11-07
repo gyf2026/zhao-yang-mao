@@ -34,7 +34,7 @@ Chromium 内核浏览器」，其余全部自带。
   三平台都会显式清掉 HTTP(S)_PROXY 环境变量（浏览器继承 shell 代理会让国内站从海外
   机房 IP 出去，触发风控），要代理就显式 --proxy
 """
-import argparse, base64, binascii, json, os, platform, shutil, socket, struct
+import argparse, base64, binascii, json, os, platform, re, shutil, socket, struct
 import subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 
 HOME = os.path.expanduser("~")
@@ -333,10 +333,14 @@ def launch(url=None, session="collect", port=None, exe=None, proxy=None, bypass=
 def pid_on_port(port):
     try:
         if IS_WIN:
-            out = subprocess.run(["netstat", "-ano"], capture_output=True, text=True, timeout=15).stdout
-            for line in out.splitlines():
-                if f":{port}" in line and "LISTENING" in line.upper():
-                    return int(line.split()[-1])
+            r = subprocess.run(["netstat", "-ano"], capture_output=True, timeout=15)
+            # 不能用 `f":{port}" in line` 子串匹配：:9334 会命中 :93340；
+            # 也不能假设 PID 一定在行尾。按列精确匹配，并要求本地地址以 :port 结尾。
+            pat = re.compile(rf"^\s*TCP\s+\S+:{port}\s+\S+\s+LISTENING\s+(\d+)\s*$", re.I)
+            for line in (r.stdout or b"").decode("ascii", "replace").splitlines():
+                m = pat.match(line)
+                if m:
+                    return int(m.group(1))
         else:
             out = subprocess.run(["lsof", "-ti", f"tcp:{port}", "-sTCP:LISTEN"],
                                  capture_output=True, text=True, timeout=10).stdout
@@ -347,11 +351,60 @@ def pid_on_port(port):
     return None
 
 
+# 认得出来的 Chromium 内核浏览器映像名（小写）
+_BROWSER_IMAGES = ("chrome.exe", "msedge.exe", "qqbrowser.exe", "brave.exe",
+                   "360chrome.exe", "360se.exe", "chromium.exe")
+
+
+def _win_image_name(pid):
+    """tasklist 查映像名（小写）。查不到返回空串。"""
+    try:
+        r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+                           capture_output=True, timeout=15)
+        txt = (r.stdout or b"").decode("gbk", "replace").strip()
+        m = re.match(r'^"([^"]+)"', txt)
+        return m.group(1).lower() if m else ""
+    except Exception:
+        return ""
+
+
+def _win_cmdline(pid):
+    """取进程命令行，用来确认这确实是本 session 起的浏览器。拿不到返回空串。"""
+    try:
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             f"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine"],
+            capture_output=True, timeout=20)
+        return (r.stdout or b"").decode("utf-8", "replace").strip()
+    except Exception:
+        return ""
+
+
+def _win_own_browser(pid, profile):
+    """Windows 上杀进程前的校验：是不是本技能起的浏览器。返回 (ok, 原因)。"""
+    img = _win_image_name(pid)
+    if not img:
+        return False, "查不到进程映像名"
+    if img not in _BROWSER_IMAGES:
+        return False, f"占用端口的是 {img}，不是浏览器"
+    cmd = _win_cmdline(pid)
+    # 拿不到命令行时只凭映像名放行——不 map 到"拒绝"，否则没装 PowerShell 的机器永远关不掉
+    if cmd and profile and os.path.normcase(profile) not in os.path.normcase(cmd):
+        return False, "命令行里没有本次的 --user-data-dir，不像本技能起的实例"
+    return True, ""
+
+
 def stop(session="collect", port=None):
     port = port or session_port(session)
     pid = pid_on_port(port)
     if not pid:
         return {"port": port, "stopped": False, "reason": "端口上没有监听进程"}
+    if IS_WIN:
+        ok, why = _win_own_browser(pid, session_profile(session))
+        if not ok:
+            # 杀错了就是杀掉用户正在用的程序，宁可关不掉也不能乱杀
+            return {"port": port, "pid": pid, "stopped": False,
+                    "reason": f"该端口进程不像本技能启动的浏览器（{why}），已拒绝强杀"}
     try:
         if IS_WIN:
             subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=15)
