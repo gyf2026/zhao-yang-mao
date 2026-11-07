@@ -108,6 +108,8 @@ def main():
     ap = argparse.ArgumentParser(description="feed 输出 → pick 输入")
     ap.add_argument("files", nargs="*", help="JSON 文件，可多个；- 表示 stdin")
     ap.add_argument("--watch", default="", help="关注关键词，逗号分隔（命中即标记）")
+    ap.add_argument("--save", help="把结果写到这个文件（utf-8 + LF）而不是 stdout。"
+                                   "Windows 上用它替代管道：PowerShell 5.1 会把管道里的中文搞坏")
     ap.add_argument("--stats", action="store_true", help="只打印识别统计")
     ap.add_argument("--strict", action="store_true",
                     help="关键字段缺失率过高时报错退出（默认开启，用 --no-strict 关闭）")
@@ -159,7 +161,17 @@ def main():
     if a.stats:
         print(json.dumps(stats, ensure_ascii=False, indent=1))
         return
-    print(json.dumps(out, ensure_ascii=False, indent=1))
+    body = json.dumps(out, ensure_ascii=False, indent=1)
+    if a.save:
+        p = os.path.abspath(os.path.expanduser(a.save))
+        d = os.path.dirname(p)
+        if d:
+            os.makedirs(d, exist_ok=True)
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write(body + "\n")
+        print(f"# 已写入 {p}（{len(out)} 条）", file=sys.stderr)
+    else:
+        print(body)
     print(f"# {len(out)} 条可用（丢弃 {dropped}），来源 {sources}", file=sys.stderr)
 
 

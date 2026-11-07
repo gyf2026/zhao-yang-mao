@@ -180,6 +180,37 @@ curl.exe -x http://127.0.0.1:7890 -o NUL -w "%{http_code}" https://x.com/
 | git 提交后全体文件显示改动 | `git config core.autocrlf true`（Windows 侧） |
 | 脚本输出存文件后中文乱 | `Out-File -Encoding utf8` |
 
+### 管道传中文会变成 `???`（PowerShell 5.1 必看）
+
+`README` 和 `SKILL.md` 里 `feed → assemble → pick` 那条链，在 **PowerShell 5.1** 下会坏：
+它的 `[Console]::OutputEncoding` 默认不是 UTF-8，而本仓库的脚本统一输出 UTF-8（`fix_stdio()`），
+PowerShell 读原生程序 stdout 时按本地代码页（cp936）解码 —— 中文直接变 `?` 或乱码。
+本机如果装的是 **pwsh 7**（`$OutputEncoding` / `Console::OutputEncoding` 默认就是 UTF-8）测不出这个问题，
+**PS 5.1 用户会直接踩**。
+
+二选一：
+
+```powershell
+# 方案一：先对齐编码（只在当前会话生效，开新窗口要重来）
+$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
+python scripts\smzdm_feed.py --channel all --page 1 --save $env:TEMP\smzdm.json
+python scripts\assemble.py $env:TEMP\smzdm.json --watch "血糖仪" | python scripts\pick.py
+```
+
+```powershell
+# 方案二（推荐，不依赖 shell 设置）：命令行里不出现管道，全程用文件接力
+python scripts\smzdm_feed.py --channel all --page 1 --save $env:TEMP\smzdm.json
+python scripts\assemble.py $env:TEMP\smzdm.json --watch "血糖仪" --save $env:TEMP\cand.json
+python scripts\pick.py $env:TEMP\cand.json
+```
+
+- `assemble.py --save` 直接写 UTF-8 + LF 的文件，**字节不过 PowerShell 的手**，所以跟控制台编码无关。
+- **不要用裸 `>`**：PS 5.1 的 `>` 写出来的是 **UTF-16LE**，下游按 UTF-8 读会看到一堆 `\x00`。
+  非要用重定向就写 `| Out-File -Encoding utf8 <路径>`（PS 5.1 下产生 UTF-8 **with BOM**，
+  `pick.py` / `assemble.py` 用 `utf-8-sig` 正好能吃）。
+- 编码机制记一句就够：`$OutputEncoding` 管 **PowerShell 喂给原生程序的 stdin**，
+  `[Console]::OutputEncoding` 管 **原生程序 stdout 被 PowerShell 读回来**，两个是两回事。
+
 ---
 
 ## 七、权限与安全软件

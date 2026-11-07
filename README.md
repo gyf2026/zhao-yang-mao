@@ -267,6 +267,16 @@ python3 scripts/ledger.py check --title "雅培瞬感3代 动态血糖仪" --pro
 
 被验证码拦时会返回 `{"blocked": true}` 并退出（码 2）——**这是明确的失败，不是"今天没有好价"**。切浏览器取数，仍拿不到就跳过本轮，绝不把空结果当结论。
 
+> **Windows 上别用上面第 4 条的管道**：PowerShell 5.1 的控制台编码不是 UTF-8，中文穿过管道会变成 `???`。
+> 改成文件接力（`--save` 写的是 UTF-8 + LF，不过 PowerShell 的手）：
+>
+> ```powershell
+> python scripts\assemble.py v2ex.json iqnew.json --watch "血糖仪,话费" --save "$env:TEMP\cand.json"
+> python scripts\pick.py "$env:TEMP\cand.json" --max 3 --max-per-cate 2
+> ```
+>
+> 原因与另外几个坑见 `references/windows.md`。
+
 浏览器部分（搜索页、X、Cloudflare 站点、登录后才能看的内容）走自带的 CDP 控制器，**三平台同一份命令**：
 
 ```bash

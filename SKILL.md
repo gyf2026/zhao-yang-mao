@@ -326,9 +326,8 @@ python scripts\browser.py stop  --session deal-hunter
        | python3 scripts/pick.py --max 3 --max-per-cate 2
      ```
      ```powershell
-     # Windows：先对齐管道编码（PS 5.1 默认不是 UTF-8，中文会变成 ???），再走中间文件
-     $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
-     python scripts\assemble.py raw\v2ex-deals.json raw\iqnew-activity.json --watch "血糖仪,话费" | Out-File -Encoding utf8 "$env:TEMP\cand.json"
+     # Windows：命令行里不要出现管道（PS 5.1 会把中文变成 ???），用 --save 落盘再交给 pick
+     python scripts\assemble.py raw\v2ex-deals.json raw\iqnew-activity.json --watch "血糖仪,话费" --save "$env:TEMP\cand.json"
      python scripts\pick.py "$env:TEMP\cand.json" --max 3 --max-per-cate 2
      ```
    - `assemble.py` 会自动识别来源、打上 `类型`（好价 / 羊毛）、从标题抽 `额度`（红包/立减金这些没有原价）。**标题空值率超过 30% 它会报错退出**，不会吐一个空列表冒充"没货"。
