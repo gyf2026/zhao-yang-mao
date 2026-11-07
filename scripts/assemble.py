@@ -119,7 +119,10 @@ def main():
     files = a.files or ["-"]
     for f in files:
         try:
-            text = read_stdin() if f == "-" else open(f, encoding="utf-8").read()
+            text = read_stdin() if f == "-" else open(f, encoding="utf-8-sig").read()
+            # 显式去 BOM：下面那行靠 "[...]" 切片只是碰巧把 BOM 切掉，
+            # 输入是单个对象（没有 "["）时就会把 \ufeff 带进 json.loads 直接报错。
+            text = text.lstrip("\ufeff")
             data = json.loads(text[text.index("["):text.rindex("]") + 1] if "[" in text else text)
         except (OSError, ValueError) as e:
             print(json.dumps({"error": f"读不了 {f}：{e}"}, ensure_ascii=False), file=sys.stderr)
