@@ -40,6 +40,23 @@ def _fix_stdio():
             pass
 
 
+def _run(cmd, timeout=60):
+    """跑子进程并稳健解码。**禁止用 text=True**：Windows 上父子进程编码常常不一致。
+
+    text=True 按父进程 locale（中文 Windows 是 cp936）解子进程输出，而子进程是本仓库的
+    scripts/*.py，一进来就被 fix_stdio() 切成 UTF-8 —— 读线程直接抛 UnicodeDecodeError，
+    连 r.stdout 都拿不到。反向也一样（父 UTF-8 / 子 GBK）。
+    """
+    r = subprocess.run(cmd, capture_output=True, timeout=timeout)
+    raw = (r.stdout or b"") or (r.stderr or b"")
+    if not raw:
+        return r.returncode, ""
+    txt = raw.decode("utf-8", "replace")
+    if "\ufffd" in txt:                      # 说明其实是本地代码页（GBK）
+        txt = raw.decode("gbk", "replace")
+    return r.returncode, txt.strip()
+
+
 # ---------------------------------------------------------------- 1. 系统
 def check_system():
     v = sys.version_info
@@ -86,8 +103,7 @@ _LINUX_CMDS = [("Chrome", "google-chrome"), ("Chrome", "google-chrome-stable"),
 
 def _version_of(path):
     try:
-        out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=6)
-        txt = (out.stdout or out.stderr or "").strip()
+        code, txt = _run([path, "--version"], timeout=6)
         return txt.splitlines()[0][:60] if txt else ""
     except Exception:
         return ""
@@ -164,10 +180,9 @@ def check_channel():
     if os.path.exists(own):
         # 真跑一次 find，确认它能执行（不是只有个文件）
         try:
-            r = subprocess.run([sys.executable, own, "find"],
-                               capture_output=True, text=True, timeout=20)
-            ok = r.returncode == 0
-            body = (r.stdout or "").split("默认使用")[0]      # 别把尾部提示当成浏览器计数
+            code, txt = _run([sys.executable, own, "find"], timeout=20)
+            ok = code == 0
+            body = txt.split("默认使用")[0]      # 别把尾部提示当成浏览器计数
             n_browser = len([x for x in body.splitlines() if x.strip()])
             detail = "自带 scripts/browser.py（零依赖 CDP 控制器）" + (
                 f"，可驱动 {n_browser} 个浏览器" if ok and n_browser else "")
@@ -354,9 +369,8 @@ def main():
             for f in c.get("fix", []):
                 if f.get("kind") == "auto" and f.get("cmd"):
                     try:
-                        r = subprocess.run(f["cmd"], capture_output=True, text=True, timeout=60)
-                        done.append({"step": f["desc"], "ok": r.returncode == 0,
-                                     "out": (r.stdout or r.stderr or "").strip()[:300]})
+                        code, out = _run(f["cmd"], timeout=60)
+                        done.append({"step": f["desc"], "ok": code == 0, "out": out[:300]})
                     except Exception as e:
                         done.append({"step": f["desc"], "ok": False, "out": str(e)})
         checks = [check_system(), check_browser(find_browsers()), check_channel(),
