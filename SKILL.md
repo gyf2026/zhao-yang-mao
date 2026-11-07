@@ -496,5 +496,5 @@ python scripts\ledger.py history "<商品名>"
 - `scripts/smzdm_feed.py`：smzdm 列表解析与详情核验（含发布时间、省额）。
 - `scripts/v2ex_feed.py`：V2EX 优惠信息（直连 API，含回复失效判定）。
 - `scripts/iqnew_feed.py`：爱Q生活网活动线报（直连，银行立减金/话费/红包）。
-- `scripts/browser_cdp.ps1`：Windows 专用启动器，**旧版兼容保留**；新环境优先用 `browser.py`。
+- `scripts/browser_cdp.ps1`：Windows 专用启动器，**仅旧环境兼容保留**（文件已存为 UTF-8 with BOM，PowerShell 5.1 下中文注释不会乱）；新环境一律用 `browser.py`。
 

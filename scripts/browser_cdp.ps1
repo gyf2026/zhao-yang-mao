@@ -1,5 +1,8 @@
-<#
+﻿<#
 browser_cdp.ps1 —— Windows 版：启动 / 探活 / 关闭「带 CDP 调试端口」的独立 Chrome
+
+状态：仅旧环境兼容保留。新环境请一律用 scripts/browser.py —— 三平台同一份代码、纯 Python、
+      自带 WebSocket，能力已覆盖本脚本。本文件不再新增功能。
 
 为什么需要它
   1. Windows 上 Chrome 是单实例：用户已经开着 Chrome 时，再启动带 --remote-debugging-port 的
