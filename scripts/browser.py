@@ -422,6 +422,35 @@ def do_shot(port, target_id, path, full=False):
     return {"saved": path, "bytes": os.path.getsize(path)}
 
 
+def _protect_file(path):
+    """尽量把文件收紧成"只有本人可读写"，并**如实**返回权限状态。
+
+    Windows 上 `os.chmod(path, 0o600)` 只能翻只读位，管不住其它用户读——写一句
+    "只存本机"而实际什么都没做，就是安全承诺和真实行为不符。所以 Windows 走 icacls；
+    icacls 也不行就明说"没收紧"。
+    """
+    if IS_WIN:
+        user = os.environ.get("USERNAME") or os.environ.get("USER") or ""
+        if user:
+            try:
+                r = subprocess.run(["icacls", path, "/inheritance:r",
+                                    "/grant:r", f"{user}:(R,W)"],
+                                   capture_output=True, timeout=15)
+                if r.returncode == 0:
+                    return ("含登录凭据，已用 icacls 收紧为仅当前用户可读写，"
+                            "不要提交到仓库、不要放同步盘")
+            except Exception:
+                pass
+        return ("含登录凭据，本机明文保存（当前系统未能收紧文件权限，"
+                "请自行确认该文件不会被同步/上传）")
+    try:
+        os.chmod(path, 0o600)
+        return "含登录凭据，只存本机，不要提交到仓库"
+    except OSError:
+        return ("含登录凭据，本机明文保存（未能设置 0600 权限，"
+                "请自行确认该文件不会被同步/上传）")
+
+
 def do_cookies(port):
     v = version(port)
     ws_url = v.get("webSocketDebuggerUrl")
@@ -554,14 +583,10 @@ def main():
             d = os.path.dirname(os.path.abspath(a.save))
             if d:
                 os.makedirs(d, exist_ok=True)
-            with open(a.save, "w", encoding="utf-8") as f:
+            with open(a.save, "w", encoding="utf-8", newline="\n") as f:
                 json.dump(cs, f, ensure_ascii=False, indent=1)
-            try:
-                os.chmod(a.save, 0o600)
-            except Exception:
-                pass
-            print(json.dumps({"saved": a.save, "count": len(cs),
-                              "note": "含登录凭据，只存本机，不要提交到仓库"}, ensure_ascii=False))
+            note = _protect_file(a.save)
+            print(json.dumps({"saved": a.save, "count": len(cs), "note": note}, ensure_ascii=False))
         else:
             print(json.dumps({"count": len(cs), "cookies": simple}, ensure_ascii=False, indent=1))
         return
