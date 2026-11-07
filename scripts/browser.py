@@ -502,6 +502,10 @@ def stop(session="collect", port=None):
 
 # ------------------------------------------------------------------ 页面操作
 def pick_target(port, target_id=None, prefer_url=None):
+    # 先判活：list_targets 在端口不通时返回 []，不先判活就会把"没在监听"说成
+    # "端口通但没有任何页面"，用户照着去 open，然后失败第二次。
+    if not alive(port):
+        raise SystemExit(f"端口 {port} 没在监听，先 start")
     ts = [t for t in list_targets(port) if t.get("type") == "page"]
     if target_id:
         for t in ts:
