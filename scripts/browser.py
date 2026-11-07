@@ -147,6 +147,75 @@ def session_profile(name):
     return os.path.join(PROFILE_ROOT, name)
 
 
+def _port_file(session):
+    """记住这个 session 实际用的端口。
+
+    默认端口被别的程序占着时会自动换一个，换完不记下来，后面的 status/eval/stop 就找不到人了。
+    放在 profile 旁边（不放进 profile 里，免得被 Chrome 当成自己的东西清掉）。
+    """
+    return os.path.join(PROFILE_ROOT, f"{session}.port")
+
+
+def remember_port(session, port):
+    try:
+        os.makedirs(PROFILE_ROOT, exist_ok=True)
+        with open(_port_file(session), "w", encoding="utf-8", newline="\n") as f:
+            f.write(str(port))
+    except OSError:
+        pass
+
+
+def forget_port(session):
+    try:
+        os.remove(_port_file(session))
+    except OSError:
+        pass
+
+
+def _bindable(port):
+    """端口能不能 bind。故意不设 SO_REUSEADDR：Windows 上那会让"已被监听"也 bind 成功。"""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", port))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+def pick_free_port(preferred):
+    """在 9300–9399 里找一个真空闲的端口；全占满再扩到 9400–9499。
+
+    原来是"CRC32 定死在 93xx，被占就启动失败"。Windows 上这段区间并不安全（调试工具、
+    内网软件都可能占），而 Chrome 发现端口被占会静默换端口或直接退出，最后只剩一句
+    "浏览器起来了但调试端口没响应"，用户完全看不出真因。
+    """
+    order, seen = [], set()
+    for p in [preferred] + list(range(9300, 9400)) + list(range(9400, 9500)):
+        if p not in seen:
+            seen.add(p)
+            order.append(p)
+    for p in order:
+        if _bindable(p):
+            return p
+    raise SystemExit("9300–9499 全被占用，找不到可用的调试端口。用 --port 显式指定一个空闲端口。")
+
+
+def resolve_port(session, explicit=None):
+    """实际该连哪个端口：命令行 > 上次记住的（还活着）> 默认 CRC32 端口。"""
+    if explicit:
+        return explicit
+    try:
+        with open(_port_file(session), encoding="utf-8") as f:
+            p = int(f.read().strip())
+        if p and alive(p):
+            return p
+    except (OSError, ValueError):
+        pass
+    return session_port(session)
+
+
 # ------------------------------------------------------------------ HTTP 侧
 def _get_json(url, timeout=3, method="GET"):
     try:
@@ -286,11 +355,20 @@ def _clean_env_without_proxy():
 
 
 def launch(url=None, session="collect", port=None, exe=None, proxy=None, bypass=None, headless=False):
-    port = port or session_port(session)
     profile = session_profile(session)
     os.makedirs(profile, exist_ok=True)
-    if alive(port):
-        return {"port": port, "profile": profile, "already": True, "exe": None}
+    if port:
+        if alive(port):
+            remember_port(session, port)
+            return {"port": port, "profile": profile, "already": True, "exe": None}
+    else:
+        # 已经在跑就直接复用（先看上次记住的，再看默认端口）
+        for p in dict.fromkeys((resolve_port(session), session_port(session))):
+            if alive(p):
+                remember_port(session, p)
+                return {"port": p, "profile": profile, "already": True, "exe": None}
+        port = pick_free_port(session_port(session))
+    remember_port(session, port)
 
     exe = pick_browser(exe)
     args = [
@@ -395,9 +473,10 @@ def _win_own_browser(pid, profile):
 
 
 def stop(session="collect", port=None):
-    port = port or session_port(session)
+    port = port or resolve_port(session)
     pid = pid_on_port(port)
     if not pid:
+        forget_port(session)
         return {"port": port, "stopped": False, "reason": "端口上没有监听进程"}
     if IS_WIN:
         ok, why = _win_own_browser(pid, session_profile(session))
@@ -414,6 +493,8 @@ def stop(session="collect", port=None):
             if not alive(port):
                 break
             time.sleep(0.25)
+        if not alive(port):
+            forget_port(session)
         return {"port": port, "pid": pid, "stopped": not alive(port)}
     except Exception as e:
         return {"port": port, "pid": pid, "stopped": False, "reason": str(e)}
@@ -580,7 +661,7 @@ def main():
         print(f"\n默认使用：{pick_browser()}")
         return
 
-    port = getattr(a, "port", None) or session_port(getattr(a, "session", "collect"))
+    port = resolve_port(getattr(a, "session", "collect"), getattr(a, "port", None))
 
     if a.cmd == "start":
         r = launch(a.url, a.session, a.port, a.exe, a.proxy, a.proxy_bypass, a.headless)
