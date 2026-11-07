@@ -13,19 +13,39 @@ agent_created: true
 ## 红线（任何模式都适用）
 
 - **全程只读**：禁止下单、领券、加购、发帖、点赞、关注、私信、提交表单、输入个人信息或凭据。发现好价只报告，由用户自己去领。
-- **登录由用户完成，且不碰账密**：需要登录态时，让用户在浏览器窗口里自己登录（扫码 / 验证码）。**Agent 不保存、不读取、不输入账号密码**，只在登录成功后导出一次 cookie 用于下次免登（`python3 scripts/browser.py cookies --save …`）；cookie 只是让浏览器免于再次登录，等同于本机浏览器原本就有的登录态。
+- **登录由用户完成，且不碰账密**：需要登录态时，让用户在浏览器窗口里自己登录（扫码 / 验证码）。**Agent 不保存、不读取、不输入账号密码**，只在登录成功后导出一次 cookie 用于下次免登（`scripts/browser.py cookies --save …`）；cookie 只是让浏览器免于再次登录，等同于本机浏览器原本就有的登录态。
 - **时效核验是硬门槛**：没核验过的条目不推。宁可少推，不推死链接。
 - **同款只推一次**：同一商品（换店铺、换链接、换标题都算同一件）推过一次就不再推，**除非这次价格真的更低**。判定交给 `ledger.py check`，不凭印象。
 - **不虚构**：抓不到就写抓不到，禁止凭印象补价格、补"历史低价"。
+
+## 命令怎么写（先看这段）
+
+同一条命令在不同系统上**不是同一行**，照抄会直接失败：
+
+| | macOS / Linux | Windows |
+|---|---|---|
+| 解释器 | `python3` | **`python`**（python.org 安装包默认只装 `python.exe`，很多机器根本没有 `python3`） |
+| 路径分隔符 | `/` | `\` |
+
+本文所有命令块都写两份：标 `bash` 的是 macOS/Linux，标 `powershell` 的是 Windows。行内只写脚本路径（如 `scripts/_paths.py`），按上表加解释器。
+
+Windows 上另外三个必踩的点（完整版见 `references/windows.md`）：路径含空格要加引号、`curl` 要写 `curl.exe`、用管道传中文前先对齐 `$OutputEncoding`。
 
 ## 第 0 步：先自检，缺什么自己补（首次必做，换机器必做）
 
 **不要一上来就抓数据。** 这个技能的 A 段靠直连脚本，但 B 段（X / LINUX DO / 券）和大部分时效核验**全靠真浏览器 + 登录态**。这一环断了，技能不会报错，只会安静地少推几条——用户以为在盯，其实半瞎。
 
 ```bash
+# macOS / Linux
 python3 scripts/doctor.py --plan   # 先看缺什么（JSON，按阻塞优先级排好）
 python3 scripts/doctor.py --fix    # 自动补安全项（建目录、初始化台账），不装软件
 python3 scripts/doctor.py          # 补完复检，退出码 0=能跑 1=有缺失 2=致命
+```
+```powershell
+# Windows
+python scripts\doctor.py --plan
+python scripts\doctor.py --fix
+python scripts\doctor.py
 ```
 
 **依赖只有两样：Python ≥3.8 + 一个 Chromium 内核浏览器。** 不需要 node、不需要第三方 Python 包、不需要额外装技能——CDP 控制器 `scripts/browser.py` 是自带的，WebSocket 都自己实现了。
@@ -62,9 +82,16 @@ python3 scripts/doctor.py          # 补完复检，退出码 0=能跑 1=有缺�
 装完别只信自检，跑一次端到端确认（启动 → CDP → 执行 JS → 关闭）：
 
 ```bash
+# macOS / Linux
 python3 scripts/browser.py start "https://faxian.smzdm.com/" --session selftest
 python3 scripts/browser.py eval  "document.title" --session selftest
 python3 scripts/browser.py stop  --session selftest
+```
+```powershell
+# Windows
+python scripts\browser.py start "https://faxian.smzdm.com/" --session selftest
+python scripts\browser.py eval  "document.title" --session selftest
+python scripts\browser.py stop  --session selftest
 ```
 
 **自检通了、浏览器装好了，再去问用户要什么**（方向 / 频率 / 范围），完整剧本见 `references/onboarding.md`。顺序不能反：先确认能跑，再问需求，最后排班。
@@ -85,7 +112,7 @@ python3 scripts/browser.py stop  --session selftest
 
 ## 数据目录
 
-**不绑定任何宿主。** 首次运行 `python3 scripts/ledger.py init` 创建，位置由 `scripts/_paths.py` 按顺序解析：
+**不绑定任何宿主。** 首次运行 `scripts/ledger.py init` 创建，位置由 `scripts/_paths.py` 按顺序解析：
 
 | 顺序 | 条件 | 数据落在 |
 |---|---|---|
@@ -93,7 +120,7 @@ python3 scripts/browser.py stop  --session selftest
 | 2 | 技能装在 `<宿主>/skills/deal-hunter` | `<宿主>/deal-hunter`（WorkBuddy → `~/.workbuddy/deal-hunter`；Claude Code → `~/.claude/deal-hunter`） |
 | 3 | 其它位置（如直接放在项目里） | `~/.deal-hunter`，不往别人的代码仓库里写数据 |
 
-查当前解析结果：`python3 scripts/_paths.py`。**装到哪里由你所在客户端的规范决定，本技能不假设**——只要保持 `<宿主>/skills/deal-hunter` 这个结构，数据自动跟着宿主走。
+查当前解析结果：`scripts/_paths.py`。**装到哪里由你所在客户端的规范决定，本技能不假设**——只要保持 `<宿主>/skills/deal-hunter` 这个结构，数据自动跟着宿主走。
 
 下面这些文件都放在数据目录下：
 
@@ -108,15 +135,23 @@ python3 scripts/browser.py stop  --session selftest
 台账只有三种用法，都走 `scripts/ledger.py`：
 
 ```bash
+# macOS / Linux
 # 1) 判能不能推：同款已推过且不更低价 → 退出码 1（不推）；全新或真降价 → 退出码 0
 python3 scripts/ledger.py check --title "<商品标题>" --product "<统一商品名>" --price 499
 # 2) 记账：推送的写 pushed，扫到没推的写 scan（带剔除原因）
 python3 scripts/ledger.py add  --type 好价 --title "…" --product "…" --price 499 --url "…" --site smzdm
-python3 scripts/ledger.py scan --site smzdm --keyword 动态血糖仪 --title "…" --price 499 \
-        --orig 1199 --label "365天新低" --status rejected --reason "需凑单2件才优惠" --url "…"
+python3 scripts/ledger.py scan --site smzdm --keyword 动态血糖仪 --title "…" --price 499 --orig 1199 --label "365天新低" --status rejected --reason "需凑单2件才优惠" --url "…"
 # 3) 用户回问时查台账
 python3 scripts/ledger.py query "血糖仪"          # 关键词命中的所有记录 + 历史最低价
 python3 scripts/ledger.py history "雅培瞬感3代"    # 单品价格变化史
+```
+```powershell
+# Windows（反斜杠；续行符是反引号，嫌麻烦就写成一行）
+python scripts\ledger.py check --title "<商品标题>" --product "<统一商品名>" --price 499
+python scripts\ledger.py add  --type 好价 --title "…" --product "…" --price 499 --url "…" --site smzdm
+python scripts\ledger.py scan --site smzdm --keyword 动态血糖仪 --title "…" --price 499 --orig 1199 --label "365天新低" --status rejected --reason "需凑单2件才优惠" --url "…"
+python scripts\ledger.py query "血糖仪"
+python scripts\ledger.py history "雅培瞬感3代"
 ```
 
 **商品键怎么定**：优先自己判断，同一件商品在不同标题下用同一个 `--product`（如"雅培瞬感3代"，不要一次写"雅培瞬感3代 传感器"、一次写"瞬感三代 动态血糖仪"）。不传 `--product` 时脚本按标题自动归一化（去营销词、中文数字转阿拉伯、品牌中英文合并、型号词区分），能兜底但不完美。**不同型号、不同容量、不同包装数量（单套 vs 2 个装）必须当不同商品**，脚本也是这么判的。
@@ -135,7 +170,7 @@ python3 scripts/ledger.py history "雅培瞬感3代"    # 单品价格变化史
 
 1. **电脑不能关机、不能睡眠——一旦休眠，这一轮扫描就不会执行。**
    定时任务依赖本机开着并联网，睡眠/休眠期间浏览器和脚本都跑不起来，任务不会"醒来补跑"，只会直接错过这一轮（醒来后下一轮才恢复）。笔记本**合盖默认必睡**，合盖就等于停扫。
-   - macOS：接电源、开盖、别点睡眠；长时间守候可挂 `caffeinate -dimsu`。
+   - macOS（`caffeinate` 是 macOS 独有的命令，Linux/Windows 没有）：接电源、开盖、别点睡眠；长时间守候可挂 `caffeinate -dimsu`。
    - Windows：电源计划"接通电源时进入睡眠"设为**从不**；"关闭盖子时"设为**不采取任何操作**；网卡电源管理取消"允许关闭此设备以节约电源"。
 2. **代理软件要保持运行**（Clash / v2rayN 等），否则 X、Slickdeals、DealMoon 全部拉不到；建议设开机自启。
 3. **登录态会过期，但 Agent 不碰你的账号密码。** 登录是你在浏览器窗口里自己扫码/输验证码完成的；Agent 只在登录成功后导出 cookie 存到本机（`<数据目录>/cookies/`），下次直接用这个 cookie 免登，**密码全程不经手、不保存**。识别到登录墙就跳过本轮、不推半成品，并在下次成功运行时提醒你重新登录。cookie 也只存在你自己的电脑上，不外传。
@@ -186,7 +221,7 @@ python3 scripts/ledger.py history "雅培瞬感3代"    # 单品价格变化史
 | 商城页 | `www.smzdm.com/mall/<商城>/` | 商城专属券，样本里有过独有条目 | 补漏，抽样扫 |
 | 品类页 | `faxian.smzdm.com/h1s0t0f<ID>c0p<页码>/` | 按品类过滤 | 关注清单命中品类时定向扫 |
 
-品类 ID 目录：`python3 scripts/smzdm_feed.py --channels`（电脑数码 163、食品生鲜 95、日用百货 1515、家用电器 27…）。
+品类 ID 目录：`scripts/smzdm_feed.py --channels`（电脑数码 163、食品生鲜 95、日用百货 1515、家用电器 27…）。
 
 ### 浏览器一律走自带的 `scripts/browser.py`（零依赖 CDP 控制器）
 
@@ -195,6 +230,7 @@ python3 scripts/ledger.py history "雅培瞬感3代"    # 单品价格变化史
 本仓库自带一个纯 Python 的 CDP 控制器（自己实现了 WebSocket，不依赖 node、不依赖第三方包、不依赖别的技能），固定用它：
 
 ```bash
+# macOS / Linux
 # 国内站（默认直连，脚本已加 --no-proxy-server）
 python3 scripts/browser.py start "https://faxian.smzdm.com/" --session deal-hunter
 
@@ -207,10 +243,27 @@ python3 scripts/browser.py list  --session deal-hunter          # 取 targetId
 python3 scripts/browser.py open  "<URL>" --session deal-hunter   # 开新标签（不抢已有页）
 python3 scripts/browser.py eval  "表达式" --session deal-hunter   # 抓结构化数据
 python3 scripts/browser.py eval  "({t:document.title,n:document.querySelectorAll('.feed-block').length})"
-python3 scripts/browser.py shot  /tmp/x.png --session deal-hunter   # 图里才有兑换码时，截图给用户看
+python3 scripts/browser.py shot  <临时目录>/x.png --session deal-hunter   # 图里才有兑换码时，截图给用户看
 python3 scripts/browser.py cookies --session deal-hunter --save <数据目录>/cookies/x.json
 python3 scripts/browser.py front <targetId> --session deal-hunter   # 需要用户登录时切前台
 python3 scripts/browser.py stop  --session deal-hunter
+```
+```powershell
+# Windows（`<临时目录>` 就是 $env:TEMP）
+python scripts\browser.py start "https://faxian.smzdm.com/" --session deal-hunter
+
+python scripts\browser.py start "https://x.com/" --session deal-hunter-x `
+  --proxy "http://127.0.0.1:7890" `
+  --proxy-bypass "*.smzdm.com;*.manmanbuy.com;*.v2ex.com;*.linux.do;localhost"
+
+python scripts\browser.py list  --session deal-hunter
+python scripts\browser.py open  "<URL>" --session deal-hunter
+python scripts\browser.py eval  "表达式" --session deal-hunter
+python scripts\browser.py eval  "({t:document.title,n:document.querySelectorAll('.feed-block').length})"
+python scripts\browser.py shot  "$env:TEMP\x.png" --session deal-hunter
+python scripts\browser.py cookies --session deal-hunter --save "<数据目录>\cookies\x.json"
+python scripts\browser.py front <targetId> --session deal-hunter
+python scripts\browser.py stop  --session deal-hunter
 ```
 
 - `eval` 里**直接写对象字面量**（`({a:1})`）就能拿到 JSON，不要套 `JSON.stringify`，否则会多一层转义。
@@ -228,7 +281,16 @@ python3 scripts/browser.py stop  --session deal-hunter
 1. **准备**：`ledger.py init`；读 `watchlist.md`。定时模式先 `ledger.py jitter`（60–540 秒随机延迟，反风控）。
 2. **A 段：好价扫描**
    - **主力：全部好价**（`faxian.smzdm.com`）翻 1–2 页：
-     `python3 scripts/smzdm_feed.py --channel all --page 1 --save $(python3 scripts/ledger.py raw-path smzdm all)`
+
+     ```bash
+     # macOS / Linux
+     python3 scripts/smzdm_feed.py --channel all --page 1 --save $(python3 scripts/ledger.py raw-path smzdm all)
+     ```
+     ```powershell
+     # Windows（PowerShell 的 $( ) 子表达式照样能用）
+     python scripts\smzdm_feed.py --channel all --page 1 --save $(python scripts\ledger.py raw-path smzdm all)
+     ```
+
      第二轮换 `--page 2`。它在 `www` 被验证码拦时通常仍可用。
    - **补漏**：`--channel jingxuan` 拿值/不值票数做质量旁证；关注清单里的品类再定向扫品类页（`--cat 电脑数码` 之类）。
    - 关注清单：对每个品类的主词必搜，辅词每轮轮换 2–3 个，用浏览器开 `https://search.smzdm.com/?c=home&s=<关键词>&order=time`，每词最多 1 页，页面快照存 `raw/`。
@@ -236,8 +298,20 @@ python3 scripts/browser.py stop  --session deal-hunter
    - **被拦怎么办**：脚本会返回 `{"blocked": true}` 并以退出码 2 结束。这是**明确的失败，不是"本轮没有好价"**。此时用 `scripts/browser.py` 打开同一页面取数；仍拿不到就记 `skipped.log` 跳过本轮，**绝不把空结果当结论推给用户**。
 3. **B 段：羊毛与 AI 额度**（用户要求或定时模式开启时）：
    - **先跑两个直连源，不用开浏览器**：
-     - `python3 scripts/iqnew_feed.py --save $(python3 scripts/ledger.py raw-path iqnew activity)` —— 爱Q生活网，一页 25 条，当天十几条更新，银行立减金/话费/红包。
-     - `python3 scripts/v2ex_feed.py --save $(python3 scripts/ledger.py raw-path v2ex deals)` —— V2EX 优惠信息，一次 10 条但覆盖约 27 天，**一天扫一次就够，不必进 2 小时循环**。
+
+     ```bash
+     # macOS / Linux
+     python3 scripts/iqnew_feed.py --save $(python3 scripts/ledger.py raw-path iqnew activity)
+     python3 scripts/v2ex_feed.py  --save $(python3 scripts/ledger.py raw-path v2ex deals)
+     ```
+     ```powershell
+     # Windows
+     python scripts\iqnew_feed.py --save $(python scripts\ledger.py raw-path iqnew activity)
+     python scripts\v2ex_feed.py  --save $(python scripts\ledger.py raw-path v2ex deals)
+     ```
+
+     - 爱Q生活网：一页 25 条，当天十几条更新，银行立减金/话费/红包。
+     - V2EX 优惠信息：一次 10 条但覆盖约 27 天，**一天扫一次就够，不必进 2 小时循环**。
    - 对命中门槛的条目再 `v2ex_feed.py --detail <id>` 看回复里的"已失效/领完了"，`likely_dead=true` 的不推。
    - **再走浏览器**：LINUX DO 福利板块（AI 额度质量最高，必须真浏览器过 Cloudflare）、已登录的 X 首页/关注流 1–2 屏、赚客吧、0818团、smzdm 优惠券频道。见 `references/sites.md`。
    - **只收"领取类"与"AI 免费额度"**（有链接、有兑换码、有限时说明），纯资讯讨论、纯提问帖一律不收。
@@ -247,8 +321,15 @@ python3 scripts/browser.py stop  --session deal-hunter
 5. **同款去重 + 排序限额**：先 `ledger.py check` 排掉"同款推过且不更便宜"的，再把候选交给 `pick.py`——它做同款合并、打分排序、限 3 条、单品类限 2 条，并给出每条被剔除的原因。
    - **A 段和 B 段都要过这一步，别手工拼 JSON。** 用 `assemble.py` 把 feed 的输出转成 pick 的输入：
      ```bash
+     # macOS / Linux
      python3 scripts/assemble.py raw/v2ex-deals.json raw/iqnew-activity.json --watch "血糖仪,话费" \
        | python3 scripts/pick.py --max 3 --max-per-cate 2
+     ```
+     ```powershell
+     # Windows：先对齐管道编码（PS 5.1 默认不是 UTF-8，中文会变成 ???），再走中间文件
+     $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()
+     python scripts\assemble.py raw\v2ex-deals.json raw\iqnew-activity.json --watch "血糖仪,话费" | Out-File -Encoding utf8 "$env:TEMP\cand.json"
+     python scripts\pick.py "$env:TEMP\cand.json" --max 3 --max-per-cate 2
      ```
    - `assemble.py` 会自动识别来源、打上 `类型`（好价 / 羊毛）、从标题抽 `额度`（红包/立减金这些没有原价）。**标题空值率超过 30% 它会报错退出**，不会吐一个空列表冒充"没货"。
    - 好价和羊毛用两套门槛与新鲜度：好价 12 小时、羊毛 72 小时（`--max-age-wool`）。**羊毛套 12 小时会把当天以外的全砍光**，2026-11-07 实测踩过。
@@ -326,8 +407,13 @@ python3 scripts/browser.py stop  --session deal-hunter
 **用法**：
 
 ```bash
+# macOS / Linux
 # Agent 抓完 + 核验完，把候选整理成 JSON（字段见 pick.py 头部注释），再交给它排序限额
 python3 scripts/pick.py candidates.json --watch "动态血糖仪,瞬感,三诺,微泰" --max 3 --max-per-cate 2
+```
+```powershell
+# Windows
+python scripts\pick.py candidates.json --watch "动态血糖仪,瞬感,三诺,微泰" --max 3 --max-per-cate 2
 ```
 
 输出 `选中 / 剔除（带原因）/ 统计` 三块。**剔除理由要照实记进 `scan.jsonl`**，这是"为什么没推"的唯一依据。
@@ -339,8 +425,14 @@ python3 scripts/pick.py candidates.json --watch "动态血糖仪,瞬感,三诺,�
 用户问"上次那个血糖仪多少钱""你之前是不是看到过 XX""怎么没推那个"，**不要凭记忆答，也不要重扫**，先查台账：
 
 ```bash
+# macOS / Linux
 python3 scripts/ledger.py query "<关键词>"      # 返回命中记录、历史最低价、每条的状态与剔除原因
 python3 scripts/ledger.py history "<商品名>"     # 单品价格变化史
+```
+```powershell
+# Windows
+python scripts\ledger.py query "<关键词>"
+python scripts\ledger.py history "<商品名>"
 ```
 
 回答时说清楚：什么时候看到的、当时什么价、推了没有、没推的原因（不达标 / 已过期 / 同款重复）。台账里查不到就直说"没扫到过"，不要编。
