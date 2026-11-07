@@ -159,7 +159,9 @@ def main():
     ap.add_argument("--min-save", type=float, default=50, help="低值易耗品类的省额下限，默认 50")
     a = ap.parse_args()
 
-    raw = open(a.file, encoding="utf-8").read() if a.file else read_stdin()
+    # utf-8-sig：PowerShell 的 `>` / Out-File 默认写出带 BOM 的 UTF-8，严格 utf-8 会直接
+    # 抛 JSONDecodeError（读外部输入才用 sig，写自有数据仍用 utf-8）
+    raw = open(a.file, encoding="utf-8-sig").read() if a.file else read_stdin()
     cands = json.loads(raw)
     watch = [w.strip() for w in a.watch.split(",") if w.strip()]
 
