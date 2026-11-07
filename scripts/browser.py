@@ -43,6 +43,14 @@ try:
     PROFILE_ROOT = _profile_root()
 except Exception:                       # 单独拷走这个文件也能用
     PROFILE_ROOT = os.path.join(HOME, ".deal-hunter", "browser-profiles")
+try:
+    from _compat import read_stdin       # stdin 的编码处理（Windows 管道传中文 JS）
+except Exception:
+    def read_stdin():                    # 同目录文件被拷走时的退路
+        try:
+            return sys.stdin.buffer.read().decode("utf-8-sig", "replace")
+        except (AttributeError, ValueError):
+            return sys.stdin.read()
 IS_WIN = platform.system() == "Windows"
 
 
@@ -532,7 +540,7 @@ def main():
         return
 
     if a.cmd == "eval":
-        js = a.js if a.js is not None else sys.stdin.read()
+        js = a.js if a.js is not None else read_stdin()
         if not js.strip():
             raise SystemExit("没给 JS。用法：browser.py eval \"document.title\" [--target ID]")
         print(json.dumps(do_eval(port, a.target, js, a.timeout), ensure_ascii=False))
