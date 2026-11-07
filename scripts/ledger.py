@@ -158,7 +158,9 @@ def load(path):
 
 def append(path, rec):
     os.makedirs(HOME, exist_ok=True)
-    with open(path, "a", encoding="utf-8") as f:
+    # newline="\n"：文本模式默认把 \n 翻译成 \r\n（Windows 上实测台账末尾是 0D 0A）。
+    # 台账是要跨机器读的，尾部 \r 会带进按行比较/正则，也会让 git diff 显示整文件变更。
+    with open(path, "a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
 
@@ -174,7 +176,7 @@ def cmd_init(a):
         print(f"已创建关注清单：{wl}")
     for p in (ledger("deal"), ledger("wool"), scan_path()):
         if not os.path.exists(p):
-            open(p, "a").close()
+            open(p, "a", encoding="utf-8", newline="\n").close()
     print(f"数据目录：{HOME}")
 
 
@@ -294,7 +296,7 @@ def cmd_raw(a):
 
 def cmd_skip(a):
     os.makedirs(HOME, exist_ok=True)
-    with open(os.path.join(HOME, "skipped.log"), "a", encoding="utf-8") as f:
+    with open(os.path.join(HOME, "skipped.log"), "a", encoding="utf-8", newline="\n") as f:
         f.write(f"{datetime.now():%Y-%m-%d %H:%M}\t{a.reason}\n")
     print("已记录跳过")
 
