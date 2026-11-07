@@ -35,7 +35,13 @@ $env:DEAL_HUNTER_HOME = "$env:USERPROFILE\.deal-hunter"
 ## 二、Python 相关（这部分可直接用）
 
 - Windows 上命令是 **`python`**，不是 `python3`。脚本内部没有硬编码解释器名，直接 `python scripts\smzdm_feed.py` 即可。
-- 脚本里的文件读写全部显式 `encoding="utf-8"`，中文不会乱码。
+- **编码不是"全用 `utf-8`"就完事**，按用途分两种，本仓库的脚本已经统一按这个写：
+  - **读外部输入**（用户给的候选 JSON、别的工具写过的台账、PowerShell 重定向出来的文件）→ `encoding="utf-8-sig"`。
+    `utf-8-sig` 对**无 BOM** 的文件等价于 `utf-8`，所以不影响 macOS/Linux；反过来用严格 `utf-8` 读带 BOM 的文件会直接抛
+    `JSONDecodeError: Unexpected UTF-8 BOM: line 1 column 1 (char 0)`。
+  - **写自有数据**（台账、cookie、日志、端口记录）→ `encoding="utf-8"` + `newline="\n"`。
+    不写 `newline="\n"` 时文本模式会把 `\n` 翻成 `\r\n`，台账尾部多一个 `\r`，被 Linux/WSL 或用户自己的脚本按行处理时会把 `\r` 带进去，`git diff` 也会显示整文件变更。
+  - 自己加脚本时照这两条来；**不要**为了省事去 `chcp 65001` 或设 `PYTHONUTF8=1`（那是让用户配环境，不是修代码）。
 - **控制台编码已在代码里处理**：所有脚本启动时调 `_compat.fix_stdio()`，把 stdout/stderr 切到 UTF-8 容错。
   以前 Windows 上 `print` 中文或 `✓ ×` 会抛 `UnicodeEncodeError` 直接崩在最后一行，现在不会了。
   想要正常显示中文，仍然建议 `chcp 65001` 或直接用 Windows Terminal。
