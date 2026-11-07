@@ -102,7 +102,18 @@ _LINUX_CMDS = [("Chrome", "google-chrome"), ("Chrome", "google-chrome-stable"),
 
 
 def _version_of(path):
+    r"""取浏览器版本号。
+
+    Windows 上**不能**执行 `chrome.exe --version`：它是 GUI 程序，会把请求转交给已有会话，
+    打印一句本地化的提示（"正在现有的浏览器会话中打开"），还顺手唤起浏览器——自检不该有这种
+    副作用。改为读安装目录里的版本号目录（Chrome / Edge 的结构都是 Application\<a.b.c.d>\xxx.exe）。
+    """
     try:
+        if IS_WIN:
+            root = os.path.dirname(path)
+            vers = [d for d in os.listdir(root)
+                    if d.count(".") == 3 and all(p.isdigit() for p in d.split("."))]
+            return max(vers, key=lambda d: [int(p) for p in d.split(".")]) if vers else ""
         code, txt = _run([path, "--version"], timeout=6)
         return txt.splitlines()[0][:60] if txt else ""
     except Exception:
