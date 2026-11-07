@@ -354,6 +354,17 @@ def _clean_env_without_proxy():
     return env
 
 
+def _profile_lock(profile):
+    """同 profile 是否已被另一个窗口占用：Windows 放 lockfile，macOS/Linux 是 SingletonLock。
+
+    用 lexists：SingletonLock 是符号链接，进程被强杀后会留下悬空链接，exists 会判不存在。
+    """
+    for name in ("lockfile", "SingletonLock"):
+        if os.path.lexists(os.path.join(profile, name)):
+            return name
+    return ""
+
+
 def launch(url=None, session="collect", port=None, exe=None, proxy=None, bypass=None, headless=False):
     profile = session_profile(session)
     os.makedirs(profile, exist_ok=True)
@@ -369,6 +380,18 @@ def launch(url=None, session="collect", port=None, exe=None, proxy=None, bypass=
                 return {"port": p, "profile": profile, "already": True, "exe": None}
         port = pick_free_port(session_port(session))
     remember_port(session, port)
+
+    lock = _profile_lock(profile)
+    if lock:
+        # Windows 上 Chrome 单实例：同一个 --user-data-dir 已有窗口时，--remote-debugging-port
+        # 会被静默忽略（命令成功、端口连不上）。提前说清楚，别让人等 15 秒猜。
+        for _ in range(5):          # 也可能是刚启动、端口还没就绪，给 1.5 秒
+            time.sleep(0.3)
+            if alive(port):
+                return {"port": port, "profile": profile, "already": True, "exe": None}
+        return {"error": f"该 profile 已被另一个浏览器窗口占用（检测到 {lock}），"
+                         f"请换 --session 或先关掉那个窗口；"
+                         f"确认没有其它窗口时，删掉 {os.path.join(profile, lock)} 后重试"}
 
     exe = pick_browser(exe)
     args = [
@@ -670,6 +693,8 @@ def main():
     if a.cmd == "start":
         r = launch(a.url, a.session, a.port, a.exe, a.proxy, a.proxy_bypass, a.headless)
         print(json.dumps(r, ensure_ascii=False, indent=1))
+        if r.get("error"):
+            sys.exit(1)
         if not r["already"]:
             print(f"# 下次复用同一 session 即可（端口 {r['port']}，profile {r['profile']}）", file=sys.stderr)
         return

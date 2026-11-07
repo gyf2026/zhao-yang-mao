@@ -78,6 +78,15 @@ New-Item -ItemType Directory -Force -Path $profile | Out-Null
 
 > 用 `scripts\browser.py start` 时会自动按 `--session` 建好 profile，不用手写这一段；这里是手工启动时的参考。
 
+**这个坑现在会提前报出来**：`browser.py start` 会先看 profile 里有没有 `lockfile`
+（macOS/Linux 是 `SingletonLock`），有且端口不通就直接返回
+
+```json
+{"error": "该 profile 已被另一个浏览器窗口占用（检测到 lockfile），请换 --session 或先关掉那个窗口……"}
+```
+
+不再让你干等 15 秒、最后只拿到一句"调试端口没响应"。看到这条就换 `--session`，或关掉那个窗口。
+
 ### 3. 启动命令
 
 ```powershell
@@ -191,7 +200,7 @@ curl.exe -x http://127.0.0.1:7890 -o NUL -w "%{http_code}" https://x.com/
 1. `python3` → **`python`**
 2. `curl` → **`curl.exe`**（否则走 PowerShell 别名）
 3. 分号分隔 bypass，**不是逗号**
-4. Chrome 已有实例 → 必须**独立 user-data-dir**，否则调试参数被忽略
+4. Chrome 已有实例 → 必须**独立 user-data-dir**，否则调试参数被忽略；`browser.py start` 遇到 `lockfile` 会直接报错，不会干等
 5. 杀进程按 **PID/端口**，绝不按镜像名
 6. `.ps1` 存 **UTF-8 BOM**，`.bat` 不写中文
 7. `127.0.0.1` 的请求要 **`-NoProxy`**
